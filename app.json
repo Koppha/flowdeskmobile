@@ -21,7 +21,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ls.co.etl.flowdesk"
+      "bundleIdentifier": "ls.co.etl.flowdesk",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {

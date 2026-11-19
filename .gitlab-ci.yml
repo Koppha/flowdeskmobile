@@ -29,6 +29,19 @@
 #                                   either PROD server works, builds are shared)
 # They're PROD-only names on purpose: UAT builds must not pick up the release
 # key (UAT phones have APKs signed with the debug key).
+#
+# iOS: the same tag pipeline has a manual "release_ios" button. This runner
+# can't build iOS (no macOS), so the job asks EAS (Expo's cloud, project
+# econet-telecom-lesotho/flowdesk-mobile) to build the PROD app on a Mac,
+# sign it with the Apple distribution certificate EAS keeps, and submit it to
+# App Store Connect - it shows up in TestFlight after Apple's processing
+# (~10-30 min). Needs, besides the variables above:
+#   EXPO_TOKEN                      an Expo access token (expo.dev > Account
+#                                   settings > Access tokens), masked + protected
+# and, once, from a Mac: `npx eas-cli@latest build -p ios --profile production`
+# (signs in to Apple, creates the certificate, provisioning profile and push
+# key) and `npx eas-cli@latest credentials -p ios` > App Store Connect API key
+# (lets the job submit without an Apple ID login). See docs/ios-release.md.
 
 stages:
   - check
@@ -156,6 +169,24 @@ release_prod:
     paths:
       - flowdesk-prod-*.apk
     expire_in: 90 days
+
+release_ios:
+  stage: publish
+  needs: [check]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+      when: manual
+      allow_failure: true
+  script:
+    - if [ -z "$EXPO_TOKEN" ]; then echo "CI/CD variable EXPO_TOKEN is not set (see the top of .gitlab-ci.yml)"; exit 1; fi
+    - npm ci --no-audit --no-fund
+    # Submitting without a login needs the App Store Connect app's ID in eas.json.
+    - node -e 'if(!require("./eas.json").submit.production.ios.ascAppId){console.error("eas.json submit.production.ios.ascAppId is not set (see docs/ios-release.md)");process.exit(1)}'
+    # Same version + build number as the tag's APK. EAS uploads the working
+    # tree including this uncommitted app.json change.
+    - node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"
+    - npx eas-cli@latest build --platform ios --profile production --non-interactive --no-wait --auto-submit
+    - echo "Build queued - follow it on expo.dev. It reaches TestFlight once Apple has processed it."
 
 publish_update:
   stage: publish

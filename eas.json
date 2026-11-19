@@ -4,6 +4,18 @@
     "appVersionSource": "local"
   },
   "build": {
-    "production": {}
+    "production": {
+      "env": {
+        "APP_ENV": "prod"
+      },
+      "ios": {
+        "distribution": "store"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {}
+    }
   }
 }
