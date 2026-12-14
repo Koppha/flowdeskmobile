@@ -120,6 +120,10 @@ publish_apk:
   rules:
     - *release_tag
   script:
+    # upload-build.mjs reads the app config (npx expo config), which needs the
+    # project's packages - without them it failed with "Failed to resolve
+    # plugin for module expo-secure-store" (v1.0.12).
+    - npm ci --no-audit --no-fund
     - node scripts/upload-build.mjs --file "flowdesk-mobile-${APP_VERSION}.apk" --version "${APP_VERSION}"
 
 # ── PROD ─────────────────────────────────────────────────────────────────
