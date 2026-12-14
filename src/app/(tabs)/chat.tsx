@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { BellOff, MessageSquarePlus, Search } from "lucide-react-native";
 import { useAuth } from "@/context/auth-context";
 import { api, type ChatConversation } from "@/lib/api";
@@ -11,6 +11,7 @@ import { layout, makeStyles, radii, spacing, useTheme } from "@/theme";
 
 // Staff Chat: my conversations, newest first, with unread counts. Polls every
 // 5 s while on screen (the backend has no WebSockets - same as the portal).
+// The second tab (Home, Chat, Inbox, Profile); hidden while Chat is off.
 const POLL_MS = 5000;
 
 export default function ChatListScreen() {
@@ -64,15 +65,12 @@ export default function ChatListScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <TouchableOpacity onPress={() => router.push("/chat/new")} hitSlop={10} accessibilityLabel="New chat" style={styles.headerButton}>
-              <MessageSquarePlus size={22} color={colors.accent} />
-            </TouchableOpacity>
-          )
-        }}
-      />
+      <View style={[styles.header, padX]}>
+        <Text style={styles.title}>Chat</Text>
+        <TouchableOpacity onPress={() => router.push("/chat/new")} hitSlop={10} accessibilityLabel="New chat" style={styles.headerButton}>
+          <MessageSquarePlus size={24} color={colors.accent} />
+        </TouchableOpacity>
+      </View>
       {convs === null && !error ? (
         <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.accent} />
       ) : error && convs === null ? (
@@ -142,6 +140,9 @@ export default function ChatListScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.surface },
+  // Same title as the Inbox tab, with the new-chat button beside it.
+  header: { paddingTop: spacing.xl, paddingBottom: spacing.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { fontSize: 30, fontWeight: "700", color: colors.ink, letterSpacing: -0.3 },
   headerButton: { padding: 4 },
   searchWrap: { paddingVertical: spacing.sm },
   search: { flexDirection: "row", alignItems: "center", gap: spacing.sm, borderWidth: 1, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 14, backgroundColor: colors.paper1 },

@@ -62,14 +62,11 @@ export default function HomeScreen() {
   // Delegation isn't only for managers: anyone assigned to a workflow step
   // that allows delegation may delegate it (same rule as the portal's menu).
   const [delegationEligible, setDelegationEligible] = useState(false);
-  // Staff Chat: null while the portal has Chat switched off (GET /chat/unread answers 404).
-  const [chatUnread, setChatUnread] = useState<number | null>(null);
   // Portal sign-ins waiting for this phone's OK (two-step sign-in) - in case the push was missed.
   const [pendingSignIns, setPendingSignIns] = useState(0);
   const role = user?.role || "";
 
   const load = useCallback(async () => {
-    api.chatUnread().then((r) => setChatUnread(r.total ?? 0)).catch(() => setChatUnread(null));
     api.mfaPending().then((r) => setPendingSignIns(r.items.length)).catch(() => setPendingSignIns(0));
     api.assistantStatus().then((s) => setAssistantReady(Boolean(s?.configured))).catch(() => setAssistantReady(false));
     if (!DELEGATING_ROLES.includes(role)) {
@@ -163,16 +160,6 @@ export default function HomeScreen() {
               onPress={m.route ? () => router.push(m.route!) : undefined}
             />
           ))}
-          {chatUnread !== null && (
-            <ModuleTile
-              icon={MessageCircle}
-              label="Chat"
-              iconColor={colors.good}
-              iconBg={colors.goodSoft}
-              badge={chatUnread}
-              onPress={() => router.push("/chat")}
-            />
-          )}
           {webTiles.map((t) => {
             const color: keyof Colors = TILE_COLORS.includes(t.color as keyof Colors) ? (t.color as keyof Colors) : "accent";
             return (
