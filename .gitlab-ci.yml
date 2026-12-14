@@ -64,6 +64,19 @@ default:
 .release_tag: &release_tag
   if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
 
+# A half-installed NDK in the shared SDK (an interrupted auto-download leaves
+# the folder without source.properties) fails every later build with
+# "[CXX1101] NDK at ... did not have a source.properties file" - APK builds
+# failed that way from v1.0.10. Remove any such folder; the Android Gradle
+# Plugin then downloads that NDK again, complete.
+.repair_ndk:
+  script:
+    - |
+      for d in "$ANDROID_HOME"/ndk/*/; do
+        [ -d "$d" ] || continue
+        if [ ! -f "${d}source.properties" ]; then echo "Removing incomplete NDK ${d}"; rm -rf "$d"; fi
+      done
+
 check:
   stage: check
   script:
@@ -86,6 +99,7 @@ build_apk:
     - if [ -n "$CI_COMMIT_TAG" ]; then node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"; fi
     - export APP_VERSION=$(node -p "require('./app.json').expo.version")
     - CI=1 npx expo prebuild --platform android --clean --no-install
+    - !reference [.repair_ndk, script]
     # One command (not "cd android && ... && cd ..") so a Gradle failure stops the job here.
     - ./android/gradlew -p android app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
     - cp android/app/build/outputs/apk/release/app-release.apk "flowdesk-mobile-${APP_VERSION}.apk"
@@ -136,6 +150,7 @@ release_prod:
     - node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"
     - export APP_VERSION=$(node -p "require('./app.json').expo.version")
     - CI=1 npx expo prebuild --platform android --clean --no-install
+    - !reference [.repair_ndk, script]
     - ./android/gradlew -p android app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
     - cp android/app/build/outputs/apk/release/app-release.apk "flowdesk-prod-${APP_VERSION}.apk"
     # Signed with the release key? (A phone can't update an APK signed with a different key.)
