@@ -97,6 +97,9 @@ function RootNavigation() {
         <Stack.Screen name="my-team" options={{ headerShown: true, title: "My Team" }} />
         <Stack.Screen name="delegation" options={{ headerShown: true, title: "Delegation" }} />
         <Stack.Screen name="new-delegation" options={{ headerShown: true, title: "New Delegation" }} />
+        <Stack.Screen name="chat/index" options={{ headerShown: true, title: "Chat" }} />
+        <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="chat/new" options={{ headerShown: true, title: "New chat" }} />
         <Stack.Screen name="confirmed" />
       </Stack>
       {/* Re-locked after time in the background: cover the current screen

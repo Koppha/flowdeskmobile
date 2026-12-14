@@ -245,6 +245,9 @@ export const api = {
 
   registerPushToken: (expoPushToken: string) =>
     req("/auth/push-token", { method: "POST", body: JSON.stringify({ expoPushToken }) }),
+  /** Signing out: this phone stops getting the account's pushes. */
+  unregisterPushToken: (expoPushToken: string) =>
+    req("/auth/push-token", { method: "DELETE", body: JSON.stringify({ expoPushToken }) }),
 
   /** The newest app release on the portal (in-app update check). */
   latestBuild: () =>
@@ -255,6 +258,42 @@ export const api = {
   /** Profile > Leave feedback: a message in my Help & support chat, so the admins see it and can reply. */
   sendFeedback: (body: string) =>
     req("/mobile-app/support/me/messages", { method: "POST", body: JSON.stringify({ body }) }),
+
+  // --- Staff Chat (backend-v2 modules/chat, same endpoints as the portal's
+  // Chat page). Every /chat call answers 404 while an admin has Chat
+  // switched off (Process > Built-in Processes).
+  chatConversations: () => req("/chat/conversations") as Promise<ChatConversation[]>,
+  chatUnread: () => req("/chat/unread") as Promise<{ total: number }>,
+  chatOpenDirect: (userId: string) =>
+    req("/chat/direct", { method: "POST", body: JSON.stringify({ userId }) }) as Promise<ChatConversation>,
+  chatCreateGroup: (title: string, memberIds: string[]) =>
+    req("/chat/groups", { method: "POST", body: JSON.stringify({ title, memberIds }) }) as Promise<ChatConversation>,
+  chatRename: (id: string, title: string) => req(`/chat/conversations/${id}`, { method: "PUT", body: JSON.stringify({ title }) }),
+  chatAddMembers: (id: string, userIds: string[]) =>
+    req(`/chat/conversations/${id}/members`, { method: "POST", body: JSON.stringify({ userIds }) }) as Promise<ChatConversation>,
+  chatRemoveMember: (id: string, userId: string) => req(`/chat/conversations/${id}/members/${userId}`, { method: "DELETE" }),
+  chatMute: (id: string, muted: boolean) => req(`/chat/conversations/${id}/mute`, { method: "PUT", body: JSON.stringify({ muted }) }),
+  chatMessages: (id: string, opts: { after?: string; before?: string; limit?: number } = {}) => {
+    const q = Object.entries(opts)
+      .filter(([, v]) => v !== undefined && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
+    return req(`/chat/conversations/${id}/messages${q ? `?${q}` : ""}`) as Promise<{
+      messages: ChatMessage[];
+      reads: { user_id: string; last_read_at: string }[];
+    }>;
+  },
+  chatSend: (id: string, body: string, files: ChatUpload[]) => {
+    const form = new FormData();
+    form.append("body", body);
+    // React Native's FormData takes a { uri, name, type } file descriptor.
+    for (const f of files) form.append("files", { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
+    return req(`/chat/conversations/${id}/messages`, { method: "POST", body: form }) as Promise<ChatMessage>;
+  },
+  chatMarkRead: (id: string) => req(`/chat/conversations/${id}/read`, { method: "POST", body: JSON.stringify({}) }),
+  chatDeleteMessage: (messageId: string) => req(`/chat/messages/${messageId}`, { method: "DELETE" }),
+  /** Everyone in the company (active users) - the portal's chat people picker. */
+  companyDirectory: () => req("/auth/request-directory?scope=company") as Promise<(DirectoryUser & { title?: string | null })[]>,
 
   /** Admin Analytics: the app was opened/unlocked. Fire-and-forget - never blocks or errors the app. */
   trackOpen: () => {
@@ -459,6 +498,40 @@ export type Profile = {
   profile_completed: boolean;
   phone?: string | null;
 };
+
+export type ChatMember = { id: string; full_name: string | null; email: string | null; title: string | null; role: string };
+export type ChatConversation = {
+  id: string;
+  kind: "DIRECT" | "GROUP";
+  title: string | null;
+  created_at: string;
+  last_message_at: string;
+  muted: boolean;
+  my_role: string;
+  members: ChatMember[];
+  last_message: {
+    body: string;
+    deleted: boolean;
+    kind: "TEXT" | "SYSTEM";
+    sender_id: string | null;
+    sender_name: string | null;
+    created_at: string;
+    files: number;
+  } | null;
+  unread: number;
+};
+export type ChatFile = { id: string; name: string; mime: string | null; size: number };
+export type ChatMessage = {
+  id: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  kind: "TEXT" | "SYSTEM";
+  body: string;
+  created_at: string;
+  deleted: boolean;
+  files: ChatFile[];
+};
+export type ChatUpload = { uri: string; name: string; type: string; size?: number | null };
 
 export type DirectoryUser = {
   id: string;

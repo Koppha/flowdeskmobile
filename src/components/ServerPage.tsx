@@ -32,6 +32,17 @@ const SHAREABLE = /^\/signatures\/(documents\/)?[0-9a-f-]{36}\/file$/i;
 const SHAREABLE_CUSTOM_PDF = /^\/custom-requests\/[0-9a-f-]{36}\/pdf$/i;
 const SHAREABLE_ATTACHMENT = /^\/custom-requests\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}$/i;
 
+/** A safe file name ending in .pdf, from the page's title for the document. */
+function pdfFileName(title: string) {
+  const base = (title || "document")
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/[\\/:*?"<>|%#\u0000-\u001f]+/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return `${base || "document"}.pdf`;
+}
+
 async function sharePdf(path: string, title: string, token: string) {
   const isAttachment = SHAREABLE_ATTACHMENT.test(path);
   if (!SHAREABLE.test(path) && !SHAREABLE_CUSTOM_PDF.test(path) && !isAttachment) return;
@@ -43,7 +54,12 @@ async function sharePdf(path: string, title: string, token: string) {
   // already in the cache.
   const dir = new Directory(Paths.cache, "signed", String(Date.now()));
   dir.create({ intermediates: true, idempotent: true });
-  const file = await File.createDownloadTask(`${API}${path}?download=1`, dir, { headers: { Authorization: `Bearer ${token}` } }).downloadAsync();
+  // A PDF is saved as "<title>.pdf" ourselves. Left to the server's suggested
+  // name (the original upload's, percent-encoded - "signed-Contract.docx",
+  // or no extension at all), phones saved it as a file that isn't a PDF.
+  // Attachments keep the server's name: they can be any type.
+  const destination = isAttachment ? dir : new File(dir, pdfFileName(title));
+  const file = await File.createDownloadTask(`${API}${path}?download=1`, destination, { headers: { Authorization: `Bearer ${token}` } }).downloadAsync();
   if (!file) return;
   // An attachment can be anything (photo, Word, Excel): let the share sheet work out its type.
   await Sharing.shareAsync(file.uri, isAttachment ? { dialogTitle: title } : { mimeType: "application/pdf", dialogTitle: title, UTI: "com.adobe.pdf" });
