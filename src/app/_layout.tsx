@@ -10,6 +10,7 @@ import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import UnlockPanel from "@/components/UnlockPanel";
 import PhonePrompt from "@/components/PhonePrompt";
+import UpdatePrompt from "@/components/UpdatePrompt";
 import { useNotificationRouting } from "@/lib/notifications";
 import { isCompromisedDevice } from "@/lib/device-integrity";
 import { ThemeProvider as AppThemeProvider, layout, makeStyles, useTheme, type Colors } from "@/theme";
@@ -108,6 +109,8 @@ function RootNavigation() {
       )}
       {/* No phone number on the profile: ask for one at every login/unlock (as the web portal does). */}
       <PhonePrompt active={inApp && profileComplete} />
+      {/* A newer APK on Get the App: pop-up to download and install it in the app. */}
+      <UpdatePrompt active={inApp && profileComplete} />
 
     </>
   );
