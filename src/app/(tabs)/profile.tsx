@@ -3,6 +3,7 @@ import { Alert, ScrollView, Share, Switch, Text, TouchableOpacity, View } from "
 import { BellRing, ChevronRight, CircleHelp, Fingerprint, KeyRound, LogOut, Mail, MessageSquareHeart, PenLine, Phone, ScanFace, Share2, ShieldCheck } from "lucide-react-native";
 import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
 import { enableNotifications } from "@/lib/notifications";
 import { useAuth } from "@/context/auth-context";
@@ -52,6 +53,9 @@ function initials(fullName: string) {
 export default function ProfileScreen() {
   const { colors, preference: theme, setPreference: setTheme } = useTheme();
   const styles = useStyles();
+  // The tabs have no navigation header, so each one clears the status bar
+  // itself (the iPhone's notch / Dynamic Island is much taller than Android's).
+  const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const method = useUnlockMethod();
   const [quickUnlock, setQuickUnlock] = useState<boolean | null>(null);
@@ -142,7 +146,7 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={styles.screen}>
-      <View style={[styles.header, padX]}>
+      <View style={[styles.header, padX, { paddingTop: spacing.xxl + insets.top }]}>
         <View style={styles.avatar}>
           <Text style={styles.avatarLabel}>{initials(user?.fullName || "")}</Text>
         </View>

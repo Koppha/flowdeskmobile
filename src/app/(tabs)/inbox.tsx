@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Swipeable } from "react-native-gesture-handler";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight } from "lucide-react-native";
 import { api, type InboxItem } from "@/lib/api";
 import { fmtMoney, formatWhen } from "@/lib/request-forms";
@@ -71,6 +72,9 @@ const isMine = (i: InboxItem) => i.current_step_actionable_by_me || (i.doc_type 
 export default function InboxScreen() {
   const { colors } = useTheme();
   const styles = useStyles();
+  // The tabs have no navigation header, so each one clears the status bar
+  // itself (the iPhone's notch / Dynamic Island is much taller than Android's).
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,7 +145,7 @@ export default function InboxScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, padX]}>
+      <View style={[styles.header, padX, { paddingTop: spacing.xl + insets.top }]}>
         <Text style={styles.title}>Inbox</Text>
         {!loading && <Text style={styles.subtitle}>{items.length} item{items.length === 1 ? "" : "s"} need your attention</Text>}
       </View>
