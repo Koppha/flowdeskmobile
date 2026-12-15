@@ -28,7 +28,8 @@ two-factor code.
    - SKU: `flowdesk`
 
    Copy the app's **Apple ID**, a number shown under App Information, into
-   `eas.json` as `submit.production.ios.ascAppId`, then commit it.
+   `eas.json` as `submit.production.ios.ascAppId`, then commit it. (Done:
+   ETL FlowDesk is `6847589430`.)
 3. **First build, done by hand.** EAS creates the distribution certificate,
    provisioning profile and push-notification key, and stores them:
 
