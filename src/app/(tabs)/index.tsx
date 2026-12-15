@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Briefcase, Calendar, CheckCircle2, CircleHelp, ClipboardList, Clock3, FileSignature, GitBranch, LayoutGrid, Megaphone, MessageCircle,
   Radio, ShieldAlert, ShieldCheck, Sparkles, Truck, UserCheck, Users, Wrench, type LucideIcon
@@ -47,6 +48,9 @@ const MODULE_DEFS: {
 export default function HomeScreen() {
   const { colors } = useTheme();
   const styles = useStyles();
+  // The tabs have no navigation header, so each one clears the status bar
+  // itself (the iPhone's notch / Dynamic Island is much taller than Android's).
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const router = useRouter();
   const [pendingCount, setPendingCount] = useState<number | null>(null);
@@ -111,7 +115,7 @@ export default function HomeScreen() {
       style={styles.screen}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      <View style={[styles.header, padX]}>
+      <View style={[styles.header, padX, { paddingTop: spacing.xxl + insets.top }]}>
         <View style={styles.brandRow}>
           <View style={styles.brandMark} />
           <Text style={styles.brandLabel}>FlowDesk</Text>

@@ -29,6 +29,19 @@
 #                                   either PROD server works, builds are shared)
 # They're PROD-only names on purpose: UAT builds must not pick up the release
 # key (UAT phones have APKs signed with the debug key).
+#
+# iOS: the same tag pipeline has a manual "release_ios" button. This runner
+# can't build iOS (no macOS), so the job asks EAS (Expo's cloud, project
+# econet-telecom-lesotho/flowdesk-mobile) to build the PROD app on a Mac,
+# sign it with the Apple distribution certificate EAS keeps, and submit it to
+# App Store Connect - it shows up in TestFlight after Apple's processing
+# (~10-30 min). Needs, besides the variables above:
+#   EXPO_TOKEN                      an Expo access token (expo.dev > Account
+#                                   settings > Access tokens), masked + protected
+# and, once, from a Mac: `npx eas-cli@latest build -p ios --profile production`
+# (signs in to Apple, creates the certificate, provisioning profile and push
+# key) and `npx eas-cli@latest credentials -p ios` > App Store Connect API key
+# (lets the job submit without an Apple ID login). See docs/ios-release.md.
 
 stages:
   - check
@@ -64,6 +77,19 @@ default:
 .release_tag: &release_tag
   if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
 
+# A half-installed NDK in the shared SDK (an interrupted auto-download leaves
+# the folder without source.properties) fails every later build with
+# "[CXX1101] NDK at ... did not have a source.properties file" - APK builds
+# failed that way from v1.0.10. Remove any such folder; the Android Gradle
+# Plugin then downloads that NDK again, complete.
+.repair_ndk:
+  script:
+    - |
+      for d in "$ANDROID_HOME"/ndk/*/; do
+        [ -d "$d" ] || continue
+        if [ ! -f "${d}source.properties" ]; then echo "Removing incomplete NDK ${d}"; rm -rf "$d"; fi
+      done
+
 check:
   stage: check
   script:
@@ -86,6 +112,7 @@ build_apk:
     - if [ -n "$CI_COMMIT_TAG" ]; then node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"; fi
     - export APP_VERSION=$(node -p "require('./app.json').expo.version")
     - CI=1 npx expo prebuild --platform android --clean --no-install
+    - !reference [.repair_ndk, script]
     # One command (not "cd android && ... && cd ..") so a Gradle failure stops the job here.
     - ./android/gradlew -p android app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
     - cp android/app/build/outputs/apk/release/app-release.apk "flowdesk-mobile-${APP_VERSION}.apk"
@@ -106,6 +133,10 @@ publish_apk:
   rules:
     - *release_tag
   script:
+    # upload-build.mjs reads the app config (npx expo config), which needs the
+    # project's packages - without them it failed with "Failed to resolve
+    # plugin for module expo-secure-store" (v1.0.12).
+    - npm ci --no-audit --no-fund
     - node scripts/upload-build.mjs --file "flowdesk-mobile-${APP_VERSION}.apk" --version "${APP_VERSION}"
 
 # ── PROD ─────────────────────────────────────────────────────────────────
@@ -136,6 +167,7 @@ release_prod:
     - node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"
     - export APP_VERSION=$(node -p "require('./app.json').expo.version")
     - CI=1 npx expo prebuild --platform android --clean --no-install
+    - !reference [.repair_ndk, script]
     - ./android/gradlew -p android app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
     - cp android/app/build/outputs/apk/release/app-release.apk "flowdesk-prod-${APP_VERSION}.apk"
     # Signed with the release key? (A phone can't update an APK signed with a different key.)
@@ -156,6 +188,24 @@ release_prod:
     paths:
       - flowdesk-prod-*.apk
     expire_in: 90 days
+
+release_ios:
+  stage: publish
+  needs: [check]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+      when: manual
+      allow_failure: true
+  script:
+    - if [ -z "$EXPO_TOKEN" ]; then echo "CI/CD variable EXPO_TOKEN is not set (see the top of .gitlab-ci.yml)"; exit 1; fi
+    - npm ci --no-audit --no-fund
+    # Submitting without a login needs the App Store Connect app's ID in eas.json.
+    - node -e 'if(!require("./eas.json").submit.production.ios.ascAppId){console.error("eas.json submit.production.ios.ascAppId is not set (see docs/ios-release.md)");process.exit(1)}'
+    # Same version + build number as the tag's APK. EAS uploads the working
+    # tree including this uncommitted app.json change.
+    - node scripts/set-version.mjs "${CI_COMMIT_TAG#v}"
+    - npx eas-cli@latest build --platform ios --profile production --non-interactive --no-wait --auto-submit
+    - echo "Build queued - follow it on expo.dev. It reaches TestFlight once Apple has processed it."
 
 publish_update:
   stage: publish

@@ -10,6 +10,7 @@ import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import UnlockPanel from "@/components/UnlockPanel";
 import PhonePrompt from "@/components/PhonePrompt";
+import UpdatePrompt from "@/components/UpdatePrompt";
 import { useNotificationRouting } from "@/lib/notifications";
 import { isCompromisedDevice } from "@/lib/device-integrity";
 import { ThemeProvider as AppThemeProvider, layout, makeStyles, useTheme, type Colors } from "@/theme";
@@ -96,6 +97,8 @@ function RootNavigation() {
         <Stack.Screen name="my-team" options={{ headerShown: true, title: "My Team" }} />
         <Stack.Screen name="delegation" options={{ headerShown: true, title: "Delegation" }} />
         <Stack.Screen name="new-delegation" options={{ headerShown: true, title: "New Delegation" }} />
+        <Stack.Screen name="chat/[id]" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="chat/new" options={{ headerShown: true, title: "New chat" }} />
         <Stack.Screen name="confirmed" />
       </Stack>
       {/* Re-locked after time in the background: cover the current screen
@@ -108,6 +111,8 @@ function RootNavigation() {
       )}
       {/* No phone number on the profile: ask for one at every login/unlock (as the web portal does). */}
       <PhonePrompt active={inApp && profileComplete} />
+      {/* A newer APK on Get the App: pop-up to download and install it in the app. */}
+      <UpdatePrompt active={inApp && profileComplete} />
 
     </>
   );

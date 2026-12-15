@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, Share, Switch, Text, TouchableOpacity, View } from "react-native";
-import { BellRing, ChevronRight, CircleHelp, Fingerprint, KeyRound, LogOut, Mail, MessageSquareHeart, PenLine, Phone, ScanFace, Share2, ShieldCheck } from "lucide-react-native";
+import { ActivityIndicator, Alert, Image, ScrollView, Share, Switch, Text, TouchableOpacity, View } from "react-native";
+import { BellRing, ChevronRight, CircleHelp, Fingerprint, KeyRound, LogOut, Mail, MessageSquareHeart, PenLine, Phone, Camera, ScanFace, Share2, ShieldCheck } from "lucide-react-native";
 import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
+import { avatarUrl, pickAndUploadAvatar, useAuthHeader } from "@/lib/avatar";
 import { enableNotifications } from "@/lib/notifications";
 import { useAuth } from "@/context/auth-context";
 import {
@@ -52,6 +54,9 @@ function initials(fullName: string) {
 export default function ProfileScreen() {
   const { colors, preference: theme, setPreference: setTheme } = useTheme();
   const styles = useStyles();
+  // The tabs have no navigation header, so each one clears the status bar
+  // itself (the iPhone's notch / Dynamic Island is much taller than Android's).
+  const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const method = useUnlockMethod();
   const [quickUnlock, setQuickUnlock] = useState<boolean | null>(null);
@@ -60,13 +65,23 @@ export default function ProfileScreen() {
   const [notifyError, setNotifyError] = useState<string | null>(null);
   // undefined = still loading; "" = none on file.
   const [phone, setPhone] = useState<string | undefined>(undefined);
+  // Profile picture: its version (null = none) and whether an upload is running.
+  const [avatarV, setAvatarV] = useState<number | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const auth = useAuthHeader();
   const { gutter } = useLayout();
   const router = useRouter();
 
   // Re-read on focus, so a number just added on the Phone number screen shows.
   useFocusEffect(
     useCallback(() => {
-      api.me().then((p) => setPhone(p.phone || "")).catch(() => {});
+      api
+        .me()
+        .then((p) => {
+          setPhone(p.phone || "");
+          setAvatarV(p.avatar_v ?? null);
+        })
+        .catch(() => {});
     }, [])
   );
 
@@ -78,6 +93,46 @@ export default function ProfileScreen() {
       .then(setNotify)
       .catch(() => setNotifyError("Couldn't load your notification settings."));
   }, []);
+
+  async function setPhoto(source: "camera" | "library") {
+    setAvatarBusy(true);
+    try {
+      const v = await pickAndUploadAvatar(source);
+      if (v) setAvatarV(v);
+    } catch (e: any) {
+      Alert.alert("Photo not saved", e?.message || "Check your connection and try again.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  function removePhoto() {
+    Alert.alert("Remove photo", "Remove your profile photo? People will see your initials instead.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => {
+          setAvatarBusy(true);
+          api
+            .removeAvatar()
+            .then(() => setAvatarV(null))
+            .catch((e: any) => Alert.alert("Couldn't remove it", e?.message || "Try again."))
+            .finally(() => setAvatarBusy(false));
+        }
+      }
+    ]);
+  }
+
+  // Android alerts take at most three buttons: Remove is its own link under the photo.
+  function changePhoto() {
+    if (avatarBusy) return;
+    Alert.alert("Profile photo", "Colleagues see it in Chat and around FlowDesk.", [
+      { text: "Take a photo", onPress: () => void setPhoto("camera") },
+      { text: "Choose a photo", onPress: () => void setPhoto("library") },
+      { text: "Cancel", style: "cancel" }
+    ]);
+  }
 
   async function changeNotify(kind: "email" | "push", on: boolean) {
     if (!notify) return;
@@ -142,9 +197,30 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={styles.screen}>
-      <View style={[styles.header, padX]}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarLabel}>{initials(user?.fullName || "")}</Text>
+      <View style={[styles.header, padX, { paddingTop: spacing.xxl + insets.top }]}>
+        <View style={{ alignItems: "center", gap: 4 }}>
+          <TouchableOpacity onPress={changePhoto} accessibilityLabel={avatarV ? "Change profile photo" : "Add a profile photo"}>
+            <View style={styles.avatar}>
+              {avatarV && auth && user?.userId ? (
+                <Image source={{ uri: avatarUrl(user.userId, avatarV), headers: { Authorization: auth } }} style={styles.avatarPhoto} />
+              ) : (
+                <Text style={styles.avatarLabel}>{initials(user?.fullName || "")}</Text>
+              )}
+              {avatarBusy && (
+                <View style={styles.avatarBusy}>
+                  <ActivityIndicator color="#fff" />
+                </View>
+              )}
+            </View>
+            <View style={styles.avatarEdit}>
+              <Camera size={12} color="#fff" />
+            </View>
+          </TouchableOpacity>
+          {avatarV ? (
+            <TouchableOpacity onPress={removePhoto} disabled={avatarBusy} hitSlop={8}>
+              <Text style={styles.avatarRemove}>Remove</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
         <View style={styles.headerText}>
           <Text style={styles.name}>{user?.fullName || "—"}</Text>
@@ -345,7 +421,11 @@ const useStyles = makeStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.border
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarPhoto: { width: 56, height: 56 },
+  avatarBusy: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center", justifyContent: "center" },
+  avatarEdit: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  avatarRemove: { fontSize: 11.5, color: colors.muted, fontWeight: "600" },
   avatarLabel: { color: "#fff", fontSize: 20, fontWeight: "700" },
   headerText: { flex: 1 },
   name: { fontSize: 17, fontWeight: "700", color: colors.ink },

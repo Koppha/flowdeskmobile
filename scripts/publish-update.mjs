@@ -23,6 +23,9 @@
 // own value - `unzip -p app-release.apk assets/fingerprint` - and, when only
 // JS has changed since it was built, pass it with --runtime-version <value>.
 // --max-workers <n> bundles with fewer workers when the machine is low on memory.
+// --platform ios publishes for the iOS app instead of Android (the default).
+// Each platform has its own fingerprint and bundle, so run it once per
+// platform; for iOS the fingerprint is in the .ipa's EXUpdates.bundle.
 //
 // Env: APP_ENV=prod for production (anything else is UAT - see app.config.ts;
 // it decides the update URL baked into the manifest), FLOWDESK_API_URL
@@ -37,11 +40,16 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PLATFORM = "android";
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 ? process.argv[i + 1] : undefined;
+}
+
+const PLATFORM = arg("platform") || "android";
+if (!["android", "ios"].includes(PLATFORM)) {
+  console.error(`--platform must be android or ios, not "${PLATFORM}".`);
+  process.exit(1);
 }
 
 function npx(args) {

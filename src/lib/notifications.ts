@@ -35,7 +35,12 @@ let pushToken: string | null = null;
  * Safe to call repeatedly.
  */
 export async function enableNotifications(): Promise<boolean> {
-  if (granted !== null) return granted;
+  if (granted !== null) {
+    // Signed in again (maybe as someone else) without restarting the app:
+    // register again so this phone's pushes follow the new account.
+    if (granted) void registerForPush();
+    return granted;
+  }
   if (Platform.OS === "web") return (granted = false);
 
   // Android 13+ only shows the permission prompt once a channel exists.
@@ -57,6 +62,25 @@ export async function enableNotifications(): Promise<boolean> {
 
 /** Expo push token for this device, or null until registered (needs an EAS project ID and a real device). */
 export const getPushToken = () => pushToken;
+
+/**
+ * Signing out: the server stops sending this account's notifications to this
+ * phone. Without it, a phone kept getting the pushes of every account ever
+ * signed in on it. Call while the session token is still stored.
+ */
+export async function unregisterForPush() {
+  if (Platform.OS === "web") return;
+  try {
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    if (!pushToken && projectId && (await Notifications.getPermissionsAsync()).status === "granted") {
+      pushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    }
+    if (pushToken) await api.unregisterPushToken(pushToken);
+  } catch {
+    // Offline or already signed out on the server: the next sign-in on this
+    // phone moves the token to that account anyway.
+  }
+}
 
 async function registerForPush() {
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
@@ -121,6 +145,8 @@ function urlFor(data: Record<string, unknown> | undefined): string | null {
   if (data.type === "MAINTENANCE" && typeof data.id === "string") return `/maintenance?req=${data.id}`;
   // Two-step sign-in: a portal sign-in to approve on this phone.
   if (data.type === "MFA_APPROVE" && typeof data.id === "string") return `/approve-sign-in?id=${encodeURIComponent(data.id)}`;
+  // Staff Chat: a new message (chat.routes.ts pushToOthers) opens that conversation.
+  if (data.type === "chat" && typeof data.conversationId === "string") return `/chat/${encodeURIComponent(data.conversationId)}`;
   const { docType, docId } = data;
   if (typeof docId !== "string" || typeof docType !== "string") return null;
   if (docType === "SIGNABLE_DOCUMENT") return `/sign?doc=${docId}`;

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Sets app.json's expo.version and android.versionCode from a semver string,
-// so every release APK can be installed over the previous one:
-//   node scripts/set-version.mjs 1.2.3   ->  version "1.2.3", versionCode 10203
-// versionCode = major*10000 + minor*100 + patch, so it only ever goes up as
+// Sets app.json's expo.version, android.versionCode and ios.buildNumber from a
+// semver string, so every release APK installs over the previous one and
+// every iOS build is accepted by App Store Connect (which rejects a build
+// number it has already seen for that version):
+//   node scripts/set-version.mjs 1.2.3   ->  version "1.2.3", versionCode 10203, buildNumber "10203"
+// The code = major*10000 + minor*100 + patch, so it only ever goes up as
 // long as minor/patch stay below 100. Used by the GitLab release pipeline
 // (.gitlab-ci.yml) with the tag name minus its leading "v".
 import { readFileSync, writeFileSync } from "fs";
@@ -26,5 +28,6 @@ const appJson = JSON.parse(readFileSync(file, "utf8"));
 const versionCode = major * 10000 + minor * 100 + patch;
 appJson.expo.version = version;
 appJson.expo.android = { ...appJson.expo.android, versionCode };
+appJson.expo.ios = { ...appJson.expo.ios, buildNumber: String(versionCode) };
 writeFileSync(file, JSON.stringify(appJson, null, 2) + "\n");
-console.log(`app.json -> version ${version}, android.versionCode ${versionCode}`);
+console.log(`app.json -> version ${version}, android.versionCode ${versionCode}, ios.buildNumber ${versionCode}`);

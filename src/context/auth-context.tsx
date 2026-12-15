@@ -3,6 +3,8 @@ import { AppState } from "react-native";
 import { api, endSession, renewSession, setSessionRenewedHandler, setUnauthorizedHandler, type MfaStep } from "@/lib/api";
 import { clearSession, getRefreshToken, getToken, setToken as storeToken } from "@/lib/secure-storage";
 import { decodeUserFromToken, isTokenExpired, type FlowDeskUser } from "@/lib/jwt";
+import { unregisterForPush } from "@/lib/notifications";
+import { resetAvatarAuth } from "@/lib/avatar";
 import { authenticate, getAutoLockMs, getUnlockMethod, isAuthPromptActive, isQuickUnlockEnabled } from "@/lib/biometrics";
 
 // Matches the FlowDesk Mobile write-up's Auth model:
@@ -219,6 +221,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    // Before the session ends - the server needs the token to know whose pushes to stop.
+    await unregisterForPush();
+    resetAvatarAuth();
     await endSession();
     signOutLocally();
   }

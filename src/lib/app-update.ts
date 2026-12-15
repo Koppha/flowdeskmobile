@@ -31,12 +31,19 @@ export async function availableUpdate(): Promise<{ version: string; sizeBytes: n
   return { version: build.version, sizeBytes: build.sizeBytes ?? null };
 }
 
-/** Downloads the release and opens Android's installer (the person taps Install). */
-export async function downloadAndInstall(version: string) {
+/**
+ * Downloads the release and opens Android's installer (the person taps Install).
+ * onProgress gets 0..1 while downloading (when the server sends a size).
+ */
+export async function downloadAndInstall(version: string, onProgress?: (fraction: number) => void) {
   const { token } = await api.downloadToken();
   const dir = new Directory(Paths.cache, "app-update", String(Date.now()));
   dir.create({ intermediates: true, idempotent: true });
-  const file = await File.createDownloadTask(`${API}/mobile-app/download?platform=ANDROID&token=${encodeURIComponent(token)}`, dir).downloadAsync();
+  const file = await File.createDownloadTask(`${API}/mobile-app/download?platform=ANDROID&token=${encodeURIComponent(token)}`, dir, {
+    onProgress: ({ bytesWritten, totalBytes }) => {
+      if (onProgress && totalBytes > 0) onProgress(Math.min(1, bytesWritten / totalBytes));
+    }
+  }).downloadAsync();
   if (!file) throw new Error("The download didn't finish.");
   // The installer can only read the APK through a content:// URI.
   const contentUri = await getContentUriAsync(file.uri);
