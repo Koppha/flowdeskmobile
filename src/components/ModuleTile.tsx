@@ -7,26 +7,36 @@ export default function ModuleTile({
   label,
   iconColor,
   iconBg,
-  onPress
+  onPress,
+  badge
 }: {
   icon: LucideIcon;
   label: string;
   iconColor: string;
   iconBg: string;
   onPress?: () => void;
+  /** A count in the corner (e.g. unread chat messages); nothing shows at 0. */
+  badge?: number;
 }) {
   const styles = useStyles();
   const disabled = !onPress;
+  const count = badge && badge > 0 ? (badge > 99 ? "99+" : String(badge)) : null;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityLabel={count ? `${label}, ${count} unread` : label}
       style={({ pressed }) => [styles.tile, pressed && !disabled && styles.tilePressed, disabled && styles.tileDisabled]}
     >
       <View style={[styles.iconBadge, { backgroundColor: iconBg }]}>
         <Icon size={18} color={iconColor} strokeWidth={1.8} />
       </View>
       <Text style={styles.label}>{label}</Text>
+      {count && (
+        <View style={styles.count}>
+          <Text style={styles.countText}>{count}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -43,5 +53,18 @@ const useStyles = makeStyles((colors) => ({
   tilePressed: { opacity: 0.7 },
   tileDisabled: { opacity: 0.55 },
   iconBadge: { width: 36, height: 36, borderRadius: radii.md, alignItems: "center", justifyContent: "center" },
-  label: { fontSize: 13.5, fontWeight: "600", color: colors.ink }
+  label: { fontSize: 13.5, fontWeight: "600", color: colors.ink },
+  count: {
+    position: "absolute",
+    top: spacing.md,
+    right: spacing.md,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: colors.bad,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  countText: { color: "#fff", fontSize: 11.5, fontWeight: "700" }
 }));
