@@ -273,7 +273,7 @@ export default function ChatConversationScreen() {
   function callOther() {
     if (!other) return;
     const name = other.full_name || other.email || "They";
-    const phone = (other.phone || "").replace(/[^d+]/g, "");
+    const phone = (other.phone || "").replace(/[^\d+]/g, "");
     if (!phone) {
       Alert.alert("No phone number", `${name} hasn't added a phone number to their FlowDesk profile yet.`);
       return;
