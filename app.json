@@ -22,6 +22,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "ls.co.etl.flowdesk",
+      "appleTeamId": "75VH8X7F84",
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
