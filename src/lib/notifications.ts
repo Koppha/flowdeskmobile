@@ -13,13 +13,24 @@ import { fmtMoney } from "./request-forms";
 // section) and the local ones posted below share that shape, so the tap
 // handling in useNotificationRouting() covers both.
 
+// The chat on screen right now (chat/[id].tsx sets it while focused): its own
+// messages already appear there, so their push stays quiet.
+let openChatId: string | null = null;
+export function setOpenChat(id: string | null) {
+  openChatId = id;
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true
-  })
+  handleNotification: async (notification) => {
+    const data = (notification.request.content.data || {}) as Record<string, unknown>;
+    const quiet = data.type === "chat" && !!openChatId && data.conversationId === openChatId;
+    return {
+      shouldPlaySound: !quiet,
+      shouldSetBadge: false,
+      shouldShowBanner: !quiet,
+      shouldShowList: !quiet
+    };
+  }
 });
 
 // Also set as expo-notifications' defaultChannel in app.json, so remote

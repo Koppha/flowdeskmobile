@@ -14,6 +14,7 @@ import { api, clientHeaders, type ChatConversation, type ChatFile, type ChatMess
 import {
   CHAT_EMOJIS, CHAT_MAX_BODY, CHAT_MAX_FILE_BYTES, CHAT_MAX_FILES, CHAT_REACTIONS, attachmentUrl, convName, convSub, dayLabel, fileSize, isImage, shareAttachment, timeOnly
 } from "@/lib/chat";
+import { setOpenChat } from "@/lib/notifications";
 import ChatAvatar from "@/components/ChatAvatar";
 import { KeyboardAvoider, useKeyboardVisible } from "@/components/keyboard";
 import { useLayout } from "@/components/layout";
@@ -126,6 +127,14 @@ export default function ChatConversationScreen() {
       polling.current = false;
     }
   }, [id, me, loadLatest, markRead]);
+
+  // While this chat is on screen, its pushes stay quiet (lib/notifications.ts).
+  useFocusEffect(
+    useCallback(() => {
+      setOpenChat(id);
+      return () => setOpenChat(null);
+    }, [id])
+  );
 
   useFocusEffect(
     useCallback(() => {
