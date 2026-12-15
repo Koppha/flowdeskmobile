@@ -7,6 +7,15 @@ import { API, clientHeaders, type ChatConversation } from "./api";
 export const CHAT_MAX_FILES = 5;
 export const CHAT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const CHAT_MAX_BODY = 4000;
+/** Reactions the backend accepts (REACTION_EMOJIS in chat.routes.ts) - same as the portal. */
+export const CHAT_REACTIONS = ["👍", "❤️", "😂", "✅", "🙏", "👀"];
+/** The composer's emoji panel: common ones, one tap to add to the message. */
+export const CHAT_EMOJIS = [
+  "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "🙂", "😉", "😍", "🥰", "😘", "😎", "🤩",
+  "🤔", "🤗", "😐", "😏", "🙄", "😬", "😴", "😢", "😭", "😤", "😡", "😱", "🤯", "🥳", "😇", "🤝",
+  "👍", "👎", "👏", "🙌", "🙏", "💪", "👌", "✌️", "🤞", "👋", "👀", "❤️", "💯", "🔥", "✨", "🎉",
+  "✅", "❌", "⚠️", "❓", "⏰", "📅", "📌", "📎", "📄", "💰", "🚗", "✈️", "☕", "🍽️", "🎂", "⭐"
+];
 
 export function initials(name: string | null | undefined) {
   const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);

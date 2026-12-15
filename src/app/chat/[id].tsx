@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, AppState, FlatList, Image, Modal, Pressable, Text, TextInput, TouchableOpacity, View
+  ActivityIndicator, Alert, AppState, FlatList, Image, Linking, Modal, Pressable, Text, TextInput, TouchableOpacity, View
 } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import {
-  ArrowUp, Bell, BellOff, Camera, EllipsisVertical, FileText, Image as ImageIcon, LogOut, Paperclip, UserPlus, Users, X, type LucideIcon
+  ArrowUp, Bell, BellOff, Camera, EllipsisVertical, FileText, Phone, Image as ImageIcon, Keyboard, LogOut, Paperclip, Smile, Trash2, UserPlus, Users, X, type LucideIcon
 } from "lucide-react-native";
 import { useAuth } from "@/context/auth-context";
 import { api, clientHeaders, type ChatConversation, type ChatFile, type ChatMessage, type ChatUpload } from "@/lib/api";
 import {
-  CHAT_MAX_BODY, CHAT_MAX_FILE_BYTES, CHAT_MAX_FILES, attachmentUrl, convName, convSub, dayLabel, fileSize, isImage, shareAttachment, timeOnly
+  CHAT_EMOJIS, CHAT_MAX_BODY, CHAT_MAX_FILE_BYTES, CHAT_MAX_FILES, CHAT_REACTIONS, attachmentUrl, convName, convSub, dayLabel, fileSize, isImage, shareAttachment, timeOnly
 } from "@/lib/chat";
+import ChatAvatar from "@/components/ChatAvatar";
 import { KeyboardAvoider, useKeyboardVisible } from "@/components/keyboard";
 import { useLayout } from "@/components/layout";
 import { layout, makeStyles, radii, spacing, useTheme } from "@/theme";
@@ -59,6 +60,11 @@ export default function ChatConversationScreen() {
   const [files, setFiles] = useState<ChatUpload[]>([]);
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
+  // Long-press on a message: react with an emoji, or delete my own.
+  const [msgMenu, setMsgMenu] = useState<ChatMessage | null>(null);
+  // The composer's emoji panel (instead of the keyboard).
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const inputRef = useRef<TextInput>(null);
   const [auth, setAuth] = useState<string>("");
 
   // The latest messages for the poll/load-earlier callbacks (merging dedupes, so a stale read is harmless).
@@ -212,6 +218,30 @@ export default function ChatConversationScreen() {
     }
   }
 
+  // Toggle my reaction - the backend answers with the message's reactions now.
+  async function react(m: ChatMessage, emoji: string) {
+    try {
+      const updated = await api.chatReact(m.id, emoji);
+      if (updated?.id) setMessages((cur) => (cur || []).map((x) => (x.id === m.id ? { ...x, reactions: updated.reactions || [] } : x)));
+    } catch (e: any) {
+      Alert.alert("Couldn't react", e?.message || "Try again.");
+    }
+  }
+
+  function addEmoji(e: string) {
+    setInput((cur) => (cur + e).slice(0, CHAT_MAX_BODY));
+  }
+
+  function toggleEmojiPanel() {
+    if (emojiOpen) {
+      setEmojiOpen(false);
+      inputRef.current?.focus();
+    } else {
+      inputRef.current?.blur();
+      setEmojiOpen(true);
+    }
+  }
+
   function confirmDelete(m: ChatMessage) {
     if (m.sender_id !== me || m.kind !== "TEXT" || m.deleted) return;
     Alert.alert("Delete message", "Delete this message for everyone in the chat?", [
@@ -234,6 +264,27 @@ export default function ChatConversationScreen() {
     } catch (e: any) {
       Alert.alert("Couldn't open the file", e?.message || "Check your connection and try again.");
     }
+  }
+
+  // ── Phone call (one-to-one chats) ────────────────────────────────────────
+  // Dials the colleague's number from their FlowDesk profile with the phone's
+  // own dialler - an ordinary call over the mobile network.
+  const other = conv?.kind === "DIRECT" ? conv.members.find((m) => m.id !== me) || null : null;
+  function callOther() {
+    if (!other) return;
+    const name = other.full_name || other.email || "They";
+    const phone = (other.phone || "").replace(/[^d+]/g, "");
+    if (!phone) {
+      Alert.alert("No phone number", `${name} hasn't added a phone number to their FlowDesk profile yet.`);
+      return;
+    }
+    Alert.alert(`Call ${name}?`, other.phone || phone, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Call",
+        onPress: () => Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Couldn't start the call", "This phone can't make calls."))
+      }
+    ]);
   }
 
   // ── Conversation menu ────────────────────────────────────────────────────
@@ -334,7 +385,9 @@ export default function ChatConversationScreen() {
       <View style={[styles.msgWrap, mine ? styles.mineWrap : styles.theirsWrap]}>
         {showName && <Text style={styles.sender}>{m.sender_name || "Former member"}</Text>}
         <Pressable
-          onLongPress={() => confirmDelete(m)}
+          onLongPress={() => {
+            if (!m.deleted) setMsgMenu(m);
+          }}
           delayLongPress={350}
           style={[styles.bubble, mine ? styles.mine : styles.theirs, m.deleted && styles.deletedBubble]}
         >
@@ -368,6 +421,25 @@ export default function ChatConversationScreen() {
           )}
           <Text style={[styles.time, mine && { color: "rgba(255,255,255,0.75)" }]}>{timeOnly(m.created_at)}</Text>
         </Pressable>
+        {!m.deleted && (m.reactions || []).length > 0 && (
+          <View style={[styles.reactions, mine && { justifyContent: "flex-end" }]}>
+            {(m.reactions || []).map((r) => {
+              const minePick = r.user_ids.includes(me);
+              return (
+                <TouchableOpacity
+                  key={r.emoji}
+                  style={[styles.reaction, minePick && styles.reactionMine]}
+                  onPress={() => void react(m, r.emoji)}
+                  onLongPress={() => Alert.alert(r.emoji, r.names.join("\n"))}
+                  accessibilityLabel={`${r.emoji} ${r.user_ids.length}${minePick ? ", including you" : ""}`}
+                >
+                  <Text style={styles.reactionEmoji}>{r.emoji}</Text>
+                  <Text style={[styles.reactionCount, minePick && { color: colors.accent }]}>{r.user_ids.length}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
         {m.id === seenId && <Text style={styles.seen}>Seen</Text>}
       </View>
     );
@@ -378,7 +450,9 @@ export default function ChatConversationScreen() {
       <Stack.Screen
         options={{
           headerTitle: () => (
-            <View style={{ maxWidth: 240 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, maxWidth: 260 }}>
+              {conv && <ChatAvatar name={title} group={conv.kind === "GROUP"} size={32} userId={other?.id} avatarV={other?.avatar_v} />}
+              <View style={{ flexShrink: 1 }}>
               <Text style={styles.headerTitle} numberOfLines={1}>
                 {title}
               </Text>
@@ -387,13 +461,21 @@ export default function ChatConversationScreen() {
                   {sub}
                 </Text>
               ) : null}
+              </View>
             </View>
           ),
           headerRight: () =>
             conv ? (
-              <TouchableOpacity onPress={openMenu} hitSlop={10} style={{ padding: 4 }} accessibilityLabel="Chat options">
-                <EllipsisVertical size={22} color={colors.ink} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+                {other && (
+                  <TouchableOpacity onPress={callOther} hitSlop={10} style={{ padding: 4 }} accessibilityLabel={`Call ${other.full_name || "them"}`}>
+                    <Phone size={21} color={colors.accent} />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={openMenu} hitSlop={10} style={{ padding: 4 }} accessibilityLabel="Chat options">
+                  <EllipsisVertical size={22} color={colors.ink} />
+                </TouchableOpacity>
+              </View>
             ) : null
         }}
       />
@@ -449,7 +531,12 @@ export default function ChatConversationScreen() {
           <TouchableOpacity style={styles.attach} onPress={attachMenu} disabled={!conv || sending || files.length >= CHAT_MAX_FILES} accessibilityLabel="Attach">
             <Paperclip size={20} color={files.length >= CHAT_MAX_FILES ? colors.border : colors.muted} />
           </TouchableOpacity>
+          <TouchableOpacity style={styles.attach} onPress={toggleEmojiPanel} disabled={!conv || sending} accessibilityLabel={emojiOpen ? "Keyboard" : "Emoji"}>
+            {emojiOpen ? <Keyboard size={20} color={colors.accent} /> : <Smile size={20} color={colors.muted} />}
+          </TouchableOpacity>
           <TextInput
+            ref={inputRef}
+            onFocus={() => setEmojiOpen(false)}
             value={input}
             onChangeText={setInput}
             placeholder="Message"
@@ -463,7 +550,57 @@ export default function ChatConversationScreen() {
             {sending ? <ActivityIndicator size="small" color="#fff" /> : <ArrowUp size={18} color="#fff" />}
           </TouchableOpacity>
         </View>
+        {emojiOpen && (
+          <View style={styles.emojiPanel}>
+            {CHAT_EMOJIS.map((e) => (
+              <TouchableOpacity key={e} style={styles.emojiKey} onPress={() => addEmoji(e)} accessibilityLabel={e}>
+                <Text style={styles.emojiKeyText}>{e}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
+
+      <Modal visible={msgMenu !== null} transparent animationType="fade" onRequestClose={() => setMsgMenu(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setMsgMenu(null)}>
+          <View style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]}>
+            {msgMenu?.kind === "TEXT" && (
+              <View style={styles.reactRow}>
+                {CHAT_REACTIONS.map((e) => {
+                  const picked = Boolean(msgMenu.reactions?.some((r) => r.emoji === e && r.user_ids.includes(me)));
+                  return (
+                    <TouchableOpacity
+                      key={e}
+                      style={[styles.reactPick, picked && styles.reactionMine]}
+                      onPress={() => {
+                        const m = msgMenu;
+                        setMsgMenu(null);
+                        void react(m, e);
+                      }}
+                      accessibilityLabel={picked ? `Remove ${e}` : `React ${e}`}
+                    >
+                      <Text style={styles.reactPickText}>{e}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+            {msgMenu && msgMenu.sender_id === me && msgMenu.kind === "TEXT" && (
+              <TouchableOpacity
+                style={styles.sheetRow}
+                onPress={() => {
+                  const m = msgMenu;
+                  setMsgMenu(null);
+                  setTimeout(() => confirmDelete(m), 250);
+                }}
+              >
+                <Trash2 size={20} color={colors.bad} />
+                <Text style={[styles.sheetText, { color: colors.bad }]}>Delete message</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
 
       <Modal visible={menu !== null} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(null)}>
@@ -512,6 +649,17 @@ const useStyles = makeStyles((colors) => ({
   body: { fontSize: 14.5, lineHeight: 20, color: colors.ink },
   time: { fontSize: 10.5, color: colors.muted, alignSelf: "flex-end" },
   seen: { fontSize: 11, color: colors.muted, marginTop: 2, marginRight: 4 },
+  reactions: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 3 },
+  reaction: { flexDirection: "row", alignItems: "center", gap: 3, paddingVertical: 2, paddingHorizontal: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  reactionMine: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  reactionEmoji: { fontSize: 13 },
+  reactionCount: { fontSize: 11.5, fontWeight: "700", color: colors.muted },
+  reactRow: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  reactPick: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
+  reactPickText: { fontSize: 26 },
+  emojiPanel: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", paddingVertical: spacing.xs },
+  emojiKey: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  emojiKeyText: { fontSize: 24 },
   photo: { width: 220, height: 220, borderRadius: radii.md, backgroundColor: colors.paper2 },
   file: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: 8, borderRadius: radii.md, backgroundColor: colors.paper1, maxWidth: 240 },
   fileMine: { backgroundColor: "rgba(255,255,255,0.15)" },

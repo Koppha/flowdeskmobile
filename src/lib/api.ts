@@ -292,6 +292,9 @@ export const api = {
   },
   chatMarkRead: (id: string) => req(`/chat/conversations/${id}/read`, { method: "POST", body: JSON.stringify({}) }),
   chatDeleteMessage: (messageId: string) => req(`/chat/messages/${messageId}`, { method: "DELETE" }),
+  /** Toggle my reaction (one of CHAT_REACTIONS); returns the message with its reactions. */
+  chatReact: (messageId: string, emoji: string) =>
+    req(`/chat/messages/${messageId}/reactions`, { method: "POST", body: JSON.stringify({ emoji }) }) as Promise<ChatMessage>,
   /** Everyone in the company (active users) - the portal's chat people picker. */
   companyDirectory: () => req("/auth/request-directory?scope=company") as Promise<(DirectoryUser & { title?: string | null })[]>,
 
@@ -311,6 +314,13 @@ export const api = {
   // web app's ADVANCE / CLEARANCE pages; see advances.routes.ts and
   // claims.routes.ts in backend-v2).
   me: () => req("/auth/me") as Promise<Profile>,
+  /** Set my profile picture (the backend crops it square and resizes it). */
+  setAvatar: (photo: { uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    form.append("photo", photo as unknown as Blob);
+    return req("/avatars/me", { method: "PUT", body: form }) as Promise<{ avatar_v: number }>;
+  },
+  removeAvatar: () => req("/avatars/me", { method: "DELETE" }) as Promise<{ avatar_v: null }>,
   moduleFlags: () => req("/request-types/module-flags") as Promise<ModuleFlags>,
   travelTypes: () => req("/travel/types") as Promise<TravelType[]>,
   airports: (q: string) => req(`/travel/airports?q=${encodeURIComponent(q)}`) as Promise<Airport[]>,
@@ -486,6 +496,8 @@ export type EmploymentType = "PERMANENT" | "INTERN" | "TEMPORARY" | string;
 
 export type Profile = {
   id: string;
+  /** Profile picture version (GET /avatars/:id?v=...), null = none. */
+  avatar_v?: number | null;
   email: string;
   role: string;
   full_name: string | null;
@@ -499,7 +511,13 @@ export type Profile = {
   phone?: string | null;
 };
 
-export type ChatMember = { id: string; full_name: string | null; email: string | null; title: string | null; role: string };
+export type ChatMember = {
+  id: string; full_name: string | null; email: string | null; title: string | null; role: string;
+  /** One-to-one chats only, when they added one to their FlowDesk profile - the Call button. */
+  phone?: string | null;
+  /** Profile picture version, null = none (initials). */
+  avatar_v?: number | null;
+};
 export type ChatConversation = {
   id: string;
   kind: "DIRECT" | "GROUP";
@@ -521,6 +539,8 @@ export type ChatConversation = {
   unread: number;
 };
 export type ChatFile = { id: string; name: string; mime: string | null; size: number };
+/** One emoji on a message: who reacted with it. */
+export type ChatReaction = { emoji: string; user_ids: string[]; names: string[] };
 export type ChatMessage = {
   id: string;
   sender_id: string | null;
@@ -530,6 +550,7 @@ export type ChatMessage = {
   created_at: string;
   deleted: boolean;
   files: ChatFile[];
+  reactions?: ChatReaction[];
 };
 export type ChatUpload = { uri: string; name: string; type: string; size?: number | null };
 

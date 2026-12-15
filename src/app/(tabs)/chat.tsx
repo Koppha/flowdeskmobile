@@ -109,7 +109,10 @@ export default function ChatListScreen() {
             const unread = c.unread > 0;
             return (
               <TouchableOpacity style={[styles.row, padX]} onPress={() => router.push({ pathname: "/chat/[id]", params: { id: c.id } })}>
-                <ChatAvatar name={convName(c, me)} group={c.kind === "GROUP"} />
+                {(() => {
+                  const other = c.kind === "DIRECT" ? c.members.find((m) => m.id !== me) : undefined;
+                  return <ChatAvatar name={convName(c, me)} group={c.kind === "GROUP"} userId={other?.id} avatarV={other?.avatar_v} />;
+                })()}
                 <View style={styles.rowText}>
                   <View style={styles.rowTop}>
                     <Text style={[styles.name, unread && styles.bold]} numberOfLines={1}>

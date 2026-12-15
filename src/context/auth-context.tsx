@@ -4,6 +4,7 @@ import { api, setUnauthorizedHandler, type MfaStep } from "@/lib/api";
 import { clearToken, getToken, setToken as storeToken } from "@/lib/secure-storage";
 import { decodeUserFromToken, type FlowDeskUser } from "@/lib/jwt";
 import { unregisterForPush } from "@/lib/notifications";
+import { resetAvatarAuth } from "@/lib/avatar";
 import { authenticate, getAutoLockMs, getUnlockMethod, isAuthPromptActive, isQuickUnlockEnabled } from "@/lib/biometrics";
 
 // Matches the FlowDesk Mobile write-up's Auth model:
@@ -176,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     // Before the token goes - the server needs it to know whose pushes to stop.
     await unregisterForPush();
+    resetAvatarAuth();
     await clearToken();
     signOutLocally();
   }
